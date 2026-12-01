@@ -154,6 +154,9 @@ nothing — for real, shipped menu items in this exact codebase, repeatedly:
    sibling items (`MergeIntoCurrentBranchCommand`, `RebaseCurrentBranchOnCommand`,
    `CopyBranchNameCommand`, `CheckoutBranchCommand`) that still appear to work with the exact same
    binding syntax — fixed via `OnDeleteBranchClicked`.
+5. `DimToForkCommand` / `HideToForkCommand` ("Dim/Hide to Trunk Fork") in all four branch
+   context menus (local/remote, flat/folder) — clicking did nothing. Fixed via
+   `OnDimToForkClicked` / `OnHideToForkClicked`.
 
 That last one is the important lesson: **this is not consistently reproducible**. Some menu items
 using this exact pattern work; others silently don't; and one that worked can silently break after

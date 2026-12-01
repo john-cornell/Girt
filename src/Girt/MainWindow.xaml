@@ -607,12 +607,10 @@
                                                         <Separator />
                                                         <MenuItem Name="DimToForkMenuItem"
                                                                   Header="🔍 Dim to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.DimToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding}" />
+                                                                  Click="OnDimToForkClicked" />
                                                         <MenuItem Name="HideToForkMenuItem"
                                                                   Header="👁 Hide to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.HideToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding}" />
+                                                                  Click="OnHideToForkClicked" />
                                                         <MenuItem Name="ShowAllMenuItem"
                                                                   Header="✕ Show All Commits (Reset)"
                                                                   Click="OnClearIsolationClicked" />
@@ -720,12 +718,10 @@
                                                         <Separator Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisConverter}, ConverterParameter=Invert}" />
                                                         <MenuItem Name="DimToForkMenuItem"
                                                                   Header="🔍 Dim to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.DimToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding Branch}" />
+                                                                  Click="OnDimToForkClicked" />
                                                         <MenuItem Name="HideToForkMenuItem"
                                                                   Header="👁 Hide to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.HideToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding Branch}" />
+                                                                  Click="OnHideToForkClicked" />
                                                         <MenuItem Name="ShowAllMenuItem"
                                                                   Header="✕ Show All Commits (Reset)"
                                                                   Click="OnClearIsolationClicked" />
@@ -895,12 +891,10 @@
                                                         <Separator />
                                                         <MenuItem Name="DimToForkMenuItem"
                                                                   Header="🔍 Dim to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.DimToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding}" />
+                                                                  Click="OnDimToForkClicked" />
                                                         <MenuItem Name="HideToForkMenuItem"
                                                                   Header="👁 Hide to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.HideToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding}" />
+                                                                  Click="OnHideToForkClicked" />
                                                         <MenuItem Name="ShowAllMenuItem"
                                                                   Header="✕ Show All Commits (Reset)"
                                                                   Click="OnClearIsolationClicked" />
@@ -993,12 +987,10 @@
                                                         <Separator Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisConverter}, ConverterParameter=Invert}" />
                                                         <MenuItem Name="DimToForkMenuItem"
                                                                   Header="🔍 Dim to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.DimToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding Branch}" />
+                                                                  Click="OnDimToForkClicked" />
                                                         <MenuItem Name="HideToForkMenuItem"
                                                                   Header="👁 Hide to Trunk Fork (Isolate branch)"
-                                                                  Command="{Binding DataContext.CommitHistory.HideToForkCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                  CommandParameter="{Binding Branch}" />
+                                                                  Click="OnHideToForkClicked" />
                                                         <MenuItem Name="ShowAllMenuItem"
                                                                   Header="✕ Show All Commits (Reset)"
                                                                   Click="OnClearIsolationClicked" />

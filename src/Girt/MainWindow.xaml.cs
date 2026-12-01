@@ -399,6 +399,24 @@ namespace Girt
             return files.Count > 0 ? files : null;
         }
 
+        // AIREADME #12 again - these were Command + RelativeSource through the branch
+        // ContextMenu's Popup and clicking them did nothing
+        private void OnDimToForkClicked(object sender, RoutedEventArgs e)
+        {
+            if (ResolveBranchFromMenuItem(sender) is { } branch)
+            {
+                _viewModel.CommitHistory.DimToForkCommand.Execute(branch);
+            }
+        }
+
+        private void OnHideToForkClicked(object sender, RoutedEventArgs e)
+        {
+            if (ResolveBranchFromMenuItem(sender) is { } branch)
+            {
+                _viewModel.CommitHistory.HideToForkCommand.Execute(branch);
+            }
+        }
+
         private void OnClearIsolationClicked(object sender, RoutedEventArgs e)
         {
             _viewModel.CommitHistory.ClearIsolation();
