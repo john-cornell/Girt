@@ -122,15 +122,27 @@ namespace Girt.ViewModels
                 StashCount = await stashCountTask;
                 HasStashes = StashCount > 0;
                 
-                StagedFiles.Clear();
-                foreach (var f in changes.StagedFiles) StagedFiles.Add(f);
+                // The watchers fire this a lot when nothing visible changed (any file touched
+                // anywhere in the repo). Clearing and refilling the lists made the ListBox drop
+                // its selection, which nulled SelectedFile and bounced you back to the first
+                // file at the top of its diff. So patch the lists in place and keep whatever
+                // file you were reading, unless it's actually gone.
+                var previous = SelectedFile;
+                SyncFileList(StagedFiles, changes.StagedFiles);
+                SyncFileList(UnstagedFiles, changes.UnstagedFiles);
 
-                UnstagedFiles.Clear();
-                foreach (var f in changes.UnstagedFiles) UnstagedFiles.Add(f);
+                var stillThere = previous == null
+                    ? null
+                    : (previous.IsStaged ? StagedFiles : UnstagedFiles).FirstOrDefault(f => f.Path == previous.Path);
 
-                if (SelectedFile != null)
+                if (stillThere != null && ReferenceEquals(stillThere, SelectedFile))
                 {
-                    await LoadFileDiffAsync(SelectedFile);
+                    await RefreshShownDiffInPlaceAsync(stillThere);
+                }
+                else if (stillThere != null)
+                {
+                    // Same file but its status changed (e.g. M to R), so it's a new list item
+                    SelectedFile = stillThere;
                 }
                 else if (UnstagedFiles.Count > 0)
                 {
@@ -163,6 +175,7 @@ namespace Girt.ViewModels
         private async Task LoadFileDiffAsync(GitWorkingFile? file)
         {
             DiffLines.Clear();
+            _shownDiff = null;
             if (file == null) return;
 
             var repoPath = _getRepoPath();
@@ -171,9 +184,91 @@ namespace Girt.ViewModels
             var rawDiff = await _gitService.GetWorkingTreeFileDiffAsync(repoPath, file.Path, file.IsStaged, _getIgnoreWhitespace());
             var lines = await Task.Run(() => DiffParser.ParseUnifiedDiff(rawDiff));
 
+            // You clicked another file while git was busy, or a refresh got there first
+            if (!ReferenceEquals(file, SelectedFile)) return;
+            DiffLines.Clear();
+
             foreach (var l in lines)
             {
                 DiffLines.Add(l);
+            }
+            _shownDiff = (file.Path, file.IsStaged, rawDiff);
+        }
+
+        // What the diff pane is currently showing, so a background refresh can tell whether
+        // anything actually changed before touching DiffLines
+        private (string Path, bool IsStaged, string RawDiff)? _shownDiff;
+
+        // Background-refresh version of LoadFileDiffAsync. Same diff means hands off completely,
+        // so scroll position, collapsed sections and selected lines all survive. A changed diff
+        // only swaps the lines that differ, so the scroll position stays put.
+        private async Task RefreshShownDiffInPlaceAsync(GitWorkingFile file)
+        {
+            var repoPath = _getRepoPath();
+            if (string.IsNullOrEmpty(repoPath)) return;
+
+            var rawDiff = await _gitService.GetWorkingTreeFileDiffAsync(repoPath, file.Path, file.IsStaged, _getIgnoreWhitespace());
+            if (!ReferenceEquals(file, SelectedFile)) return;
+            if (_shownDiff is { } shown && shown.Path == file.Path && shown.IsStaged == file.IsStaged && shown.RawDiff == rawDiff) return;
+
+            var lines = await Task.Run(() => DiffParser.ParseUnifiedDiff(rawDiff));
+            if (!ReferenceEquals(file, SelectedFile)) return;
+
+            PatchDiffLines(DiffLines, lines);
+            _shownDiff = (file.Path, file.IsStaged, rawDiff);
+        }
+
+        // Keeps the matching head and tail and only replaces the middle. Clear() would raise a
+        // Reset, which empties the list and snaps the scroll back to the top (AIREADME rule 2).
+        public static void PatchDiffLines(ObservableCollection<DiffLine> target, IReadOnlyList<DiffLine> source)
+        {
+            var head = 0;
+            while (head < target.Count && head < source.Count && SameLine(target[head], source[head])) head++;
+
+            var tail = 0;
+            while (tail < target.Count - head && tail < source.Count - head
+                   && SameLine(target[target.Count - 1 - tail], source[source.Count - 1 - tail])) tail++;
+
+            for (var i = target.Count - tail - 1; i >= head; i--) target.RemoveAt(i);
+            for (var i = head; i < source.Count - tail; i++) target.Insert(i, source[i]);
+        }
+
+        private static bool SameLine(DiffLine a, DiffLine b) =>
+            a.Type == b.Type
+            && a.OldLineNumber == b.OldLineNumber
+            && a.NewLineNumber == b.NewLineNumber
+            && a.Text == b.Text
+            && a.HiddenLines?.Count == b.HiddenLines?.Count;
+
+        // Brings target in line with git's fresh list without a Reset. Files that are still
+        // there keep their existing object, so the ListBox selection (including a multi-select)
+        // stays on them. A file whose status or rename source changed counts as a new item.
+        public static void SyncFileList(ObservableCollection<GitWorkingFile> target, IReadOnlyList<GitWorkingFile> source)
+        {
+            static (string, string?, FileStatusType) Key(GitWorkingFile f) => (f.Path, f.OldPath, f.Status);
+
+            var wanted = source.Select(Key).ToHashSet();
+            for (var i = target.Count - 1; i >= 0; i--)
+            {
+                if (!wanted.Contains(Key(target[i]))) target.RemoveAt(i);
+            }
+
+            var have = target.Select(Key).ToHashSet();
+            for (var i = 0; i < source.Count; i++)
+            {
+                var key = Key(source[i]);
+                if (i < target.Count && Key(target[i]) == key) continue;
+
+                if (have.Contains(key))
+                {
+                    var from = i + 1;
+                    while (Key(target[from]) != key) from++;
+                    target.Move(from, i);
+                }
+                else
+                {
+                    target.Insert(i, source[i]);
+                }
             }
         }
 

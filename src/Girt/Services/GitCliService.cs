@@ -120,11 +120,14 @@ namespace Girt.Services
         // needing the path to exist. Lets the file watcher skip e.g. a gitignored NuGet
         // `packages/` folder while still watching a tracked JS-monorepo `packages/` folder.
         // Root-level rules only; a pattern that exists solely in a nested .gitignore isn't seen.
-        public async Task<IReadOnlySet<string>> GetIgnoredDirectoryNamesAsync(string repoPath, IEnumerable<string> directoryNames)
+        // atRepoRoot probes "<name>/probe" instead of a nested path, which is the only way to
+        // catch an anchored rule like "/.scratch/" - that one ignores the root folder only.
+        public async Task<IReadOnlySet<string>> GetIgnoredDirectoryNamesAsync(string repoPath, IEnumerable<string> directoryNames, bool atRepoRoot = false)
         {
             const string probeRoot = "__girt_ignore_probe__";
+            var prefix = atRepoRoot ? string.Empty : probeRoot + "/";
             var names = directoryNames.ToList();
-            var args = string.Join(" ", names.Select(n => $"\"{probeRoot}/{n}/probe\""));
+            var args = string.Join(" ", names.Select(n => $"\"{prefix}{n}/probe\""));
 
             // Exit code 1 just means "nothing matched" - the output is still correct to parse.
             var (_, output, _) = await RunGitCommandAsync(repoPath, $"check-ignore {args}").ConfigureAwait(false);
@@ -132,7 +135,8 @@ namespace Girt.Services
             foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = line.Trim().Split('/');
-                if (parts.Length == 3 && parts[0] == probeRoot) ignored.Add(parts[1]);
+                if (atRepoRoot && parts.Length == 2 && parts[1] == "probe") ignored.Add(parts[0]);
+                else if (!atRepoRoot && parts.Length == 3 && parts[0] == probeRoot) ignored.Add(parts[1]);
             }
             return ignored;
         }

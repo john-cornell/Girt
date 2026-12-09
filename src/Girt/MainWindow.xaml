@@ -1125,7 +1125,9 @@
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="8,4">
-                        <Grid>
+                        <!-- Widths and order follow the GridView columns below (code-behind,
+                             LayoutCommitFilterRow) so the filters stay lined up on resize/reorder -->
+                        <Grid x:Name="CommitFilterGrid">
                             <Grid.ColumnDefinitions>
                                 <!-- Graph spacer -->
                                 <ColumnDefinition Width="100" />
@@ -1141,7 +1143,8 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Column="0"
+                            <TextBlock x:Name="FilterLabelCell"
+                                       Grid.Column="0"
                                        Text="Filters 🔍"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        FontWeight="SemiBold"
@@ -1150,7 +1153,7 @@
                                        HorizontalAlignment="Center" />
 
                             <!-- Filter by Message -->
-                            <controls:ClearableTextBox Grid.Column="1"
+                            <controls:ClearableTextBox x:Name="FilterMessageCell" Grid.Column="1"
                                      Text="{Binding CommitHistory.FilterSubject, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource ClearableTextBoxStyle}"
                                      Margin="2,0"
@@ -1159,7 +1162,7 @@
                                      ToolTip="Filter by commit message..." />
 
                             <!-- Filter by Author -->
-                            <controls:ClearableTextBox Grid.Column="2"
+                            <controls:ClearableTextBox x:Name="FilterAuthorCell" Grid.Column="2"
                                      Text="{Binding CommitHistory.FilterAuthor, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource ClearableTextBoxStyle}"
                                      Margin="2,0"
@@ -1168,7 +1171,7 @@
                                      ToolTip="Filter by author..." />
 
                             <!-- Filter by Date -->
-                            <controls:ClearableTextBox Grid.Column="3"
+                            <controls:ClearableTextBox x:Name="FilterDateCell" Grid.Column="3"
                                      Text="{Binding CommitHistory.FilterDate, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource ClearableTextBoxStyle}"
                                      Margin="2,0"
@@ -1177,7 +1180,7 @@
                                      ToolTip="Filter by date..." />
 
                             <!-- Filter by SHA -->
-                            <controls:ClearableTextBox Grid.Column="4"
+                            <controls:ClearableTextBox x:Name="FilterShaCell" Grid.Column="4"
                                      Text="{Binding CommitHistory.FilterSha, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource ClearableTextBoxStyle}"
                                      Margin="2,0"
@@ -1330,9 +1333,9 @@
                             </ContextMenu>
                         </ListView.ContextMenu>
                         <ListView.View>
-                            <GridView>
+                            <GridView x:Name="CommitsGridView">
                                 <!-- Graph DAG Column -->
-                                <GridViewColumn Header="Graph" Width="100">
+                                <GridViewColumn x:Name="GraphColumn" Header="Graph" Width="100">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type models:GitCommit}">
                                             <controls:CommitGraphCanvas Commit="{Binding}"
@@ -1342,7 +1345,7 @@
                                 </GridViewColumn>
 
                                 <!-- Message & Ref Badges -->
-                                <GridViewColumn Header="Message" Width="450">
+                                <GridViewColumn x:Name="MessageColumn" Header="Message" Width="450">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type models:GitCommit}">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1389,7 +1392,7 @@
                                 </GridViewColumn>
 
                                 <!-- Author -->
-                                <GridViewColumn Header="Author" Width="150">
+                                <GridViewColumn x:Name="AuthorColumn" Header="Author" Width="150">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type models:GitCommit}">
                                             <TextBlock Text="{Binding AuthorName}"
@@ -1411,7 +1414,7 @@
                                 </GridViewColumn>
 
                                 <!-- Date -->
-                                <GridViewColumn Header="Date" Width="130">
+                                <GridViewColumn x:Name="DateColumn" Header="Date" Width="130">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type models:GitCommit}">
                                             <TextBlock Text="{Binding RelativeDate}"
@@ -1432,7 +1435,7 @@
                                 </GridViewColumn>
 
                                 <!-- Short Hash -->
-                                <GridViewColumn Header="SHA" Width="90">
+                                <GridViewColumn x:Name="ShaColumn" Header="SHA" Width="90">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate DataType="{x:Type models:GitCommit}">
                                             <TextBlock Text="{Binding ShortHash}"
@@ -3429,6 +3432,17 @@
                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                       Margin="0,0,0,6"
                                       ToolTip="The small chevron next to a folder always toggles on one click regardless of this setting - this only controls clicking the folder row itself." />
+
+                            <TextBlock Text="CHANGED FILES" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,16,0,6" />
+                            <TextBlock Text="Don't reload Changed Files when something changes in these folders (comma separated). A folder is only skipped if the repo's .gitignore ignores it."
+                                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding Settings.WatcherSkipFoldersText, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="6,4" Margin="0,0,0,6" TextWrapping="Wrap"
+                                     FontFamily="Consolas, monospace"
+                                     Background="{DynamicResource CardBackgroundBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrush}"
+                                     ToolTip="Saved as you type. A name matches that folder at any depth, e.g. bin matches src/App/bin." />
 
                             <TextBlock Text="MERGING" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,16,0,6" />
                             <TextBlock Text="After a merge, .orig backup files left by the merge tool:"

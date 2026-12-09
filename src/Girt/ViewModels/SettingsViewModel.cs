@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,6 +18,21 @@ namespace Girt.ViewModels
         private readonly Action<bool> _saveFolderExpandOnSingleClick;
         private readonly Action<bool> _saveEnableTimingLogs;
         private readonly Action<OrigFileCleanup> _saveOrigFileCleanup;
+        private readonly Action<IReadOnlyList<string>> _saveWatcherSkipFolders;
+
+        // Typed as one comma separated line in Settings. MainViewModel listens for this
+        // changing and re-checks which of them the open repo ignores.
+        [ObservableProperty]
+        private string _watcherSkipFoldersText = string.Empty;
+
+        public IReadOnlyList<string> WatcherSkipFolders => ParseFolderList(WatcherSkipFoldersText);
+
+        public static IReadOnlyList<string> ParseFolderList(string text) =>
+            text.Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(n => n.Trim().Trim('/', '\\'))
+                .Where(n => n.Length > 0 && !n.Contains(' ') && !n.Contains('"'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         // MinimizeToTray/MinimizeOnClose are the single source of truth for both this Settings
         // page and the tray icon's own context menu (MainWindow.xaml.cs mirrors these instead of
@@ -108,7 +125,9 @@ namespace Girt.ViewModels
             bool initialEnableTimingLogs,
             Action<bool> saveEnableTimingLogs,
             OrigFileCleanup initialOrigFileCleanup = OrigFileCleanup.Ask,
-            Action<OrigFileCleanup>? saveOrigFileCleanup = null)
+            Action<OrigFileCleanup>? saveOrigFileCleanup = null,
+            IReadOnlyList<string>? initialWatcherSkipFolders = null,
+            Action<IReadOnlyList<string>>? saveWatcherSkipFolders = null)
         {
             _gitService = gitService;
             _getRepoPath = getRepoPath;
@@ -117,6 +136,8 @@ namespace Girt.ViewModels
             _saveFolderExpandOnSingleClick = saveFolderExpandOnSingleClick;
             _saveEnableTimingLogs = saveEnableTimingLogs;
             _saveOrigFileCleanup = saveOrigFileCleanup ?? (_ => { });
+            _saveWatcherSkipFolders = saveWatcherSkipFolders ?? (_ => { });
+            _watcherSkipFoldersText = string.Join(", ", initialWatcherSkipFolders ?? AppSettings.DefaultWatcherSkipFolders);
 
             _minimizeToTray = initialMinimizeToTray;
             _minimizeOnClose = initialMinimizeOnClose;
@@ -129,6 +150,12 @@ namespace Girt.ViewModels
         partial void OnMinimizeToTrayChanged(bool value) => _saveMinimizeToTray(value);
         partial void OnMinimizeOnCloseChanged(bool value) => _saveMinimizeOnClose(value);
         partial void OnFolderExpandOnSingleClickChanged(bool value) => _saveFolderExpandOnSingleClick(value);
+
+        partial void OnWatcherSkipFoldersTextChanged(string value)
+        {
+            _saveWatcherSkipFolders(WatcherSkipFolders);
+            OnPropertyChanged(nameof(WatcherSkipFolders));
+        }
 
         partial void OnOrigFileCleanupChanged(OrigFileCleanup value)
         {

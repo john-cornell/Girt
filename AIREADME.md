@@ -268,6 +268,16 @@ per-file loop that diff lands between the writes and every one after the first d
 **after** git returns. "Discard Selected" does this. "Stage Selected" still loops and is a
 candidate for the same fix.
 
+## 18. Background reloads of Changed Files must not move the reader
+
+The working-tree watcher reloads Changed Files whenever any non-ignored file in the repo is
+touched, which is often (gitignored tool folders like `.codeidx/` or `.scratch/` aren't skipped
+unless they're in `CandidateNoisyDirNames`). `LoadChangesAsync` therefore patches the lists with
+`SyncFileList` (surviving files keep their object, so the ListBox selection stays) and refreshes
+the open diff with `RefreshShownDiffInPlaceAsync` (identical diff = untouched, changed diff =
+`PatchDiffLines` swaps only the differing middle). A `Clear()` in either place nulls the selection
+or resets the diff scroll and you get thrown back to the first file at the top.
+
 ---
 
 **Before shipping a change to any of the files above:** rebuild, run the full test suite (currently

@@ -134,6 +134,18 @@ namespace Girt.Tests
         }
 
         [Fact]
+        public async Task GetIgnoredDirectoryNamesAsync_AtRepoRoot_SeesAnchoredRules()
+        {
+            File.WriteAllText(Path.Combine(_testRepoPath, ".gitignore"), "/.scratch/\n/.claude/*\n.codeidx/\n");
+
+            var nested = await _gitService.GetIgnoredDirectoryNamesAsync(_testRepoPath, new[] { ".scratch", ".claude", ".codeidx", "bin" });
+            var atRoot = await _gitService.GetIgnoredDirectoryNamesAsync(_testRepoPath, new[] { ".scratch", ".claude", ".codeidx", "bin" }, atRepoRoot: true);
+
+            Assert.Equal(new[] { ".codeidx" }, nested.OrderBy(n => n));
+            Assert.Equal(new[] { ".claude", ".codeidx", ".scratch" }, atRoot.OrderBy(n => n));
+        }
+
+        [Fact]
         public async Task GetRefsFingerprintAsync_ChangesOnStashEvenThoughNoBranchMoved()
         {
             var file = Path.Combine(_testRepoPath, "a.txt");

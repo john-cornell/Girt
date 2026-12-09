@@ -12,7 +12,7 @@ namespace Girt.Services
         Task<string?> GetRepositoryRootAsync(string directoryPath);
         Task EnsureFastStatusConfigAsync(string repoPath);
         Task<string> GetRefsFingerprintAsync(string repoPath);
-        Task<IReadOnlySet<string>> GetIgnoredDirectoryNamesAsync(string repoPath, IEnumerable<string> directoryNames);
+        Task<IReadOnlySet<string>> GetIgnoredDirectoryNamesAsync(string repoPath, IEnumerable<string> directoryNames, bool atRepoRoot = false);
         Task<IReadOnlyList<GitBranch>> GetBranchesAsync(string repoPath);
         Task<IReadOnlyList<string>> GetRecentlyCheckedOutBranchesAsync(string repoPath);
         Task<IReadOnlyList<GitCommit>> GetCommitsAsync(string repoPath, int maxCount = 1000);

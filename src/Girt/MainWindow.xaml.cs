@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -39,9 +40,47 @@ namespace Girt
             protected override List<System.Windows.Automation.Peers.AutomationPeer> GetChildrenCore() => new();
         }
 
+        // Filter row cell for each commit list column, so the filters can follow the
+        // columns when they're resized or dragged into a new order
+        private Dictionary<GridViewColumn, FrameworkElement> _filterCellByColumn = new();
+
+        private void WireCommitFilterRow()
+        {
+            _filterCellByColumn = new Dictionary<GridViewColumn, FrameworkElement>
+            {
+                [GraphColumn] = FilterLabelCell,
+                [MessageColumn] = FilterMessageCell,
+                [AuthorColumn] = FilterAuthorCell,
+                [DateColumn] = FilterDateCell,
+                [ShaColumn] = FilterShaCell
+            };
+
+            foreach (var column in CommitsGridView.Columns)
+            {
+                ((INotifyPropertyChanged)column).PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(GridViewColumn.ActualWidth)) LayoutCommitFilterRow();
+                };
+            }
+            CommitsGridView.Columns.CollectionChanged += (_, _) => LayoutCommitFilterRow();
+
+            LayoutCommitFilterRow();
+        }
+
+        private void LayoutCommitFilterRow()
+        {
+            for (var i = 0; i < CommitsGridView.Columns.Count; i++)
+            {
+                var column = CommitsGridView.Columns[i];
+                CommitFilterGrid.ColumnDefinitions[i].Width = new GridLength(column.ActualWidth);
+                if (_filterCellByColumn.TryGetValue(column, out var cell)) Grid.SetColumn(cell, i);
+            }
+        }
+
         public MainWindow()
         {
             InitializeComponent();
+            WireCommitFilterRow();
 
             var gitService = new GitCliService();
             var recentService = new RecentRepositoriesService();

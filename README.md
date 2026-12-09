@@ -41,6 +41,8 @@
 - **📥 Pop Top Stash**: Instant one-click restore of your most recent stash (`git stash pop`).
 - **Undo / Soft & Hard Reset**: Safely undo or reset HEAD (`HEAD~1` soft or hard) with commit preview.
 - **Multi-Select Stage / Discard**: Select several files (Ctrl/Shift-click) and stage or discard them all at once. Discard asks once for the whole selection and runs as a single git command.
+- **Keeps Your Place**: Changed Files updates itself when files change on disk, without moving you. The file you're reading stays selected and the diff keeps its scroll position. You only go back to the first file if yours is gone.
+- **Skip Folders**: Edits inside busy tool folders (`bin`, `obj`, `node_modules`, `.codeidx`, `.scratch`, `.claude` and more) don't trigger a reload. Edit the list in Settings, under Changed Files. A folder is only skipped if the repo's `.gitignore` ignores it.
 
 ### 🔀 Merge Conflict Editor
 - **3-Pane Mine | Result | Theirs**: Resolve conflicts inside Girt. Panes are labelled with real branch names, never "ours/theirs", and "Mine" is always your own work, even during a rebase.

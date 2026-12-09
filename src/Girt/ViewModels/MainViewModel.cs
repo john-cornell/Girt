@@ -314,7 +314,16 @@ namespace Girt.ViewModels
                 _themeService.LoadEnableTimingLogs(),
                 _themeService.SaveEnableTimingLogs,
                 _themeService.LoadOrigFileCleanup(),
-                _themeService.SaveOrigFileCleanup);
+                _themeService.SaveOrigFileCleanup,
+                _themeService.LoadWatcherSkipFolders(),
+                _themeService.SaveWatcherSkipFolders);
+            Settings.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SettingsViewModel.WatcherSkipFolders) && !string.IsNullOrEmpty(RepositoryPath))
+                {
+                    _ = LoadIgnoredNoisyDirNamesAsync(RepositoryPath);
+                }
+            };
 
             _pushPillOpensReview = _themeService.LoadPushPillOpensReview();
             _autoRefresh = _themeService.LoadAutoRefresh();
@@ -375,9 +384,7 @@ namespace Girt.ViewModels
                 _recentReposService.AddRepository(root);
                 LoadRecentRepositories();
                 var ensureConfigTask = _gitService.EnsureFastStatusConfigAsync(root);
-                var ignoredDirsTask = _gitService.GetIgnoredDirectoryNamesAsync(root, CandidateNoisyDirNames);
-                await Task.WhenAll(ensureConfigTask, ignoredDirsTask);
-                _ignoredNoisyDirNames = await ignoredDirsTask;
+                await Task.WhenAll(ensureConfigTask, LoadIgnoredNoisyDirNamesAsync(root));
 
                 StartWatchingGitState(root);
                 StartWatchingWorkingTree(root);
@@ -587,12 +594,35 @@ namespace Girt.ViewModels
         // open, via GetIgnoredDirectoryNamesAsync) - so a tracked JS-monorepo `packages/` or a
         // tracked `bin/` scripts folder is still watched, while a gitignored NuGet `packages/`
         // isn't.
-        private static readonly string[] CandidateNoisyDirNames =
+        // The candidate names come from Settings (WatcherSkipFolders, defaults in AppSettings),
+        // re-checked whenever that list is edited.
+        private int _ignoredDirsLoadVersion;
+
+        private async Task LoadIgnoredNoisyDirNamesAsync(string root)
         {
-            "bin", "obj", "node_modules", "packages", ".vs", "TestResults"
-        };
+            // Runs on every keystroke in the Settings box, so an older, slower check mustn't
+            // land after a newer one
+            var version = ++_ignoredDirsLoadVersion;
+            var candidates = Settings.WatcherSkipFolders;
+            if (candidates.Count == 0)
+            {
+                _ignoredNoisyDirNames = new HashSet<string>();
+                _rootIgnoredNoisyDirNames = new HashSet<string>();
+                return;
+            }
+
+            var ignoredDirsTask = _gitService.GetIgnoredDirectoryNamesAsync(root, candidates);
+            var rootIgnoredDirsTask = _gitService.GetIgnoredDirectoryNamesAsync(root, candidates, atRepoRoot: true);
+            await Task.WhenAll(ignoredDirsTask, rootIgnoredDirsTask);
+            if (version != _ignoredDirsLoadVersion) return;
+            _ignoredNoisyDirNames = await ignoredDirsTask;
+            _rootIgnoredNoisyDirNames = await rootIgnoredDirsTask;
+        }
 
         private IReadOnlySet<string> _ignoredNoisyDirNames = new HashSet<string>();
+
+        // Names ignored only as a top-level folder (an anchored "/.scratch/" style rule)
+        private IReadOnlySet<string> _rootIgnoredNoisyDirNames = new HashSet<string>();
         private string _workingTreeRoot = string.Empty;
 
         // Only looks at the path *below* the repo root - a repo that itself lives under e.g.
@@ -600,7 +630,9 @@ namespace Girt.ViewModels
         private bool ShouldIgnoreWorkingTreeEvent(string fullPath)
         {
             var relative = Path.GetRelativePath(_workingTreeRoot, fullPath);
-            foreach (var segment in relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            var segments = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (segments.Length > 1 && _rootIgnoredNoisyDirNames.Contains(segments[0])) return true;
+            foreach (var segment in segments)
             {
                 // .git's own churn (objects, logs, index, lock files) fires constantly during
                 // any git operation and is already covered by the git-state watcher above.

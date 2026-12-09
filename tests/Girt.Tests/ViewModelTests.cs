@@ -33,7 +33,7 @@ namespace Girt.Tests
         public string RefsFingerprint { get; set; } = string.Empty;
         public Task<string> GetRefsFingerprintAsync(string repoPath) => Task.FromResult(RefsFingerprint);
         public HashSet<string> IgnoredDirectoryNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-        public Task<IReadOnlySet<string>> GetIgnoredDirectoryNamesAsync(string repoPath, IEnumerable<string> directoryNames)
+        public Task<IReadOnlySet<string>> GetIgnoredDirectoryNamesAsync(string repoPath, IEnumerable<string> directoryNames, bool atRepoRoot = false)
             => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(directoryNames.Where(IgnoredDirectoryNames.Contains), StringComparer.OrdinalIgnoreCase));
         public Task<IReadOnlyList<GitBranch>> GetBranchesAsync(string repoPath) => Task.FromResult<IReadOnlyList<GitBranch>>(Branches);
         public List<string> RecentlyCheckedOutBranches { get; set; } = new();
@@ -1396,6 +1396,139 @@ namespace Girt.Tests
             Assert.Empty(vm.StagedFiles);
             Assert.False(vm.HasStagedFiles);
             Assert.Equal(1, vm.TotalChangesCount);
+        }
+
+        // The real service hands back brand new objects on every call, the fake doesn't
+        private static WorkingTreeChanges FreshChanges(params string[] unstagedPaths) => new()
+        {
+            UnstagedFiles = unstagedPaths.Select(p => new GitWorkingFile { Path = p }).ToList()
+        };
+
+        private const string TwoLineDiff = "diff --git a/b.cs b/b.cs\nindex 1234567..89abcdef 100644\n--- a/b.cs\n+++ b/b.cs\n@@ -1,2 +1,2 @@\n-old one\n+new one\n context\n";
+
+        [Fact]
+        public async Task WorkingChangesViewModel_BackgroundReload_NothingChanged_KeepsSelectionAndLeavesDiffAlone()
+        {
+            var fakeGit = new FakeGitService { Changes = FreshChanges("a.cs", "b.cs", "c.cs"), RawDiff = TwoLineDiff };
+            var vm = new WorkingChangesViewModel(fakeGit, () => @"C:\FakeRepo", _ => Task.CompletedTask, false, _ => { });
+            await vm.LoadChangesAsync();
+
+            var reading = vm.UnstagedFiles[1];
+            vm.SelectedFile = reading;
+            await Task.Delay(50);
+            var shownLines = vm.DiffLines.ToList();
+            Assert.NotEmpty(shownLines);
+            var changes = 0;
+            vm.DiffLines.CollectionChanged += (_, _) => changes++;
+            vm.UnstagedFiles.CollectionChanged += (_, _) => changes++;
+
+            fakeGit.Changes = FreshChanges("a.cs", "b.cs", "c.cs");
+            await vm.LoadChangesAsync();
+
+            Assert.Same(reading, vm.SelectedFile);
+            Assert.Equal(shownLines, vm.DiffLines.ToList());
+            Assert.Equal(0, changes);
+        }
+
+        [Fact]
+        public async Task WorkingChangesViewModel_BackgroundReload_OtherFilesChange_KeepsSelectedFile()
+        {
+            var fakeGit = new FakeGitService { Changes = FreshChanges("a.cs", "b.cs", "c.cs"), RawDiff = TwoLineDiff };
+            var vm = new WorkingChangesViewModel(fakeGit, () => @"C:\FakeRepo", _ => Task.CompletedTask, false, _ => { });
+            await vm.LoadChangesAsync();
+            var reading = vm.UnstagedFiles[1];
+            vm.SelectedFile = reading;
+            await Task.Delay(50);
+
+            fakeGit.Changes = FreshChanges("0.cs", "b.cs", "d.cs");
+            await vm.LoadChangesAsync();
+
+            Assert.Equal(new[] { "0.cs", "b.cs", "d.cs" }, vm.UnstagedFiles.Select(f => f.Path));
+            Assert.Same(reading, vm.SelectedFile);
+        }
+
+        [Fact]
+        public async Task WorkingChangesViewModel_BackgroundReload_SelectedFileGone_FallsBackToFirst()
+        {
+            var fakeGit = new FakeGitService { Changes = FreshChanges("a.cs", "b.cs"), RawDiff = TwoLineDiff };
+            var vm = new WorkingChangesViewModel(fakeGit, () => @"C:\FakeRepo", _ => Task.CompletedTask, false, _ => { });
+            await vm.LoadChangesAsync();
+            vm.SelectedFile = vm.UnstagedFiles[1];
+            await Task.Delay(50);
+
+            fakeGit.Changes = FreshChanges("a.cs");
+            // No ListBox in a test to null the selection when b.cs leaves the list, so do it here
+            vm.UnstagedFiles.CollectionChanged += (_, e) =>
+            {
+                if (e.OldItems?.Contains(vm.SelectedFile) == true) vm.SelectedFile = null;
+            };
+            await vm.LoadChangesAsync();
+
+            Assert.Equal("a.cs", vm.SelectedFile?.Path);
+        }
+
+        [Fact]
+        public async Task WorkingChangesViewModel_BackgroundReload_DiffChanged_OnlySwapsChangedLines()
+        {
+            var fakeGit = new FakeGitService { Changes = FreshChanges("b.cs"), RawDiff = TwoLineDiff };
+            var vm = new WorkingChangesViewModel(fakeGit, () => @"C:\FakeRepo", _ => Task.CompletedTask, false, _ => { });
+            await vm.LoadChangesAsync();
+            await Task.Delay(50);
+            var contextLine = vm.DiffLines.Single(l => l.Text.Contains("context"));
+            var resets = 0;
+            vm.DiffLines.CollectionChanged += (_, e) =>
+            {
+                if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) resets++;
+            };
+
+            fakeGit.Changes = FreshChanges("b.cs");
+            fakeGit.RawDiff = TwoLineDiff.Replace("+new one", "+newer one");
+            await vm.LoadChangesAsync();
+
+            Assert.Contains(vm.DiffLines, l => l.Text.Contains("newer one"));
+            Assert.Contains(vm.DiffLines, l => ReferenceEquals(l, contextLine));
+            Assert.Equal(0, resets);
+        }
+
+        [Fact]
+        public void WorkingChangesViewModel_PatchDiffLines_EndsUpEqualToSource()
+        {
+            DiffLine L(string t) => new() { Type = DiffLineType.Context, Text = t };
+            var target = new System.Collections.ObjectModel.ObservableCollection<DiffLine>(new[] { "a", "b", "c", "d" }.Select(L));
+            var source = new[] { "a", "x", "y", "d", "e" }.Select(L).ToList();
+
+            WorkingChangesViewModel.PatchDiffLines(target, source);
+
+            Assert.Equal(new[] { "a", "x", "y", "d", "e" }, target.Select(l => l.Text));
+        }
+
+        [Fact]
+        public void WorkingChangesViewModel_SyncFileList_KeepsSurvivorsAndMatchesOrder()
+        {
+            var b = new GitWorkingFile { Path = "b" };
+            var target = new System.Collections.ObjectModel.ObservableCollection<GitWorkingFile>
+            {
+                new() { Path = "a" }, b, new() { Path = "c" }
+            };
+
+            WorkingChangesViewModel.SyncFileList(target, new[] { "c", "z", "b" }.Select(p => new GitWorkingFile { Path = p }).ToList());
+
+            Assert.Equal(new[] { "c", "z", "b" }, target.Select(f => f.Path));
+            Assert.Same(b, target[2]);
+        }
+
+        [Fact]
+        public void SettingsViewModel_WatcherSkipFolders_ParsesAndSavesTheList()
+        {
+            IReadOnlyList<string>? saved = null;
+            var vm = new SettingsViewModel(new FakeGitService(), () => @"C:\FakeRepo", true, _ => { }, true, _ => { }, true, _ => { }, false, _ => { },
+                initialWatcherSkipFolders: new[] { "bin", "obj" }, saveWatcherSkipFolders: v => saved = v);
+
+            Assert.Equal("bin, obj", vm.WatcherSkipFoldersText);
+
+            vm.WatcherSkipFoldersText = " bin, /.scratch/ ;BIN,,dist\n.idea ";
+
+            Assert.Equal(new[] { "bin", ".scratch", "dist", ".idea" }, saved);
         }
 
         [Fact]

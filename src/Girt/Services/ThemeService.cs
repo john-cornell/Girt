@@ -64,6 +64,15 @@ namespace Girt.Services
         /// The "Don't ask again" box on the prompt writes here too.</summary>
         public OrigFileCleanup OrigFileCleanup { get; set; } = OrigFileCleanup.Ask;
 
+        /// <summary>Folder names whose file changes don't reload Changed Files. Each one is
+        /// only skipped in a repo whose .gitignore actually ignores it. Editable in Settings.</summary>
+        public List<string> WatcherSkipFolders { get; set; } = DefaultWatcherSkipFolders.ToList();
+
+        public static readonly string[] DefaultWatcherSkipFolders =
+        {
+            "bin", "obj", "node_modules", "packages", ".vs", "TestResults", ".codeidx", ".scratch", ".claude"
+        };
+
         /// <summary>Pinned branch names, keyed by repository root path (pinning is per-repo).</summary>
         public Dictionary<string, List<string>> PinnedBranchesByRepo { get; set; } = new();
 
@@ -236,6 +245,15 @@ namespace Girt.Services
         }
 
         public OrigFileCleanup LoadOrigFileCleanup() => LoadSettings().OrigFileCleanup;
+
+        public IReadOnlyList<string> LoadWatcherSkipFolders() => LoadSettings().WatcherSkipFolders ?? AppSettings.DefaultWatcherSkipFolders.ToList();
+
+        public void SaveWatcherSkipFolders(IReadOnlyList<string> value)
+        {
+            var settings = LoadSettings();
+            settings.WatcherSkipFolders = value.ToList();
+            SaveSettings(settings);
+        }
 
         public void SaveOrigFileCleanup(OrigFileCleanup value)
         {

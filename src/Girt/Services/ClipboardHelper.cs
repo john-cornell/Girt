@@ -6,37 +6,50 @@ namespace Girt.Services
 {
     public static class ClipboardHelper
     {
-        // The Windows clipboard is a single shared, cross-process resource: any other app
-        // (clipboard managers, RDP, antivirus scanners) can hold it open for a few
-        // milliseconds, which makes OpenClipboard - and so Clipboard.SetText - fail
-        // transiently with CLIPBRD_E_CANT_OPEN (0x800401D0). This can happen even after the
-        // text has already landed on the clipboard: SetText's own internal flush-to-persist
-        // step is a second, separate Open/Close that can lose the same race. Retry briefly
-        // before giving up, rather than letting a transient failure surface as a crash dialog
-        // for an operation that (from the user's perspective) already worked.
+        // Clipboard.SetText is really two steps: put the data on the clipboard, then flush it
+        // so it survives Girt closing. The flush has to open the clipboard again. A clipboard
+        // manager (Clipt) wakes up on step one and opens the clipboard to read the new text,
+        // so the flush loses that race basically every time with CLIPBRD_E_CANT_OPEN, even
+        // though the text is already there. Retrying SetText just sets it again, wakes Clipt
+        // again and loses again, so the old retry loop failed all 10 tries every copy.
+        // So the two steps are split up and only the flush gets retried. Once the data is set
+        // the copy has worked, a flush that never gets in just means the text won't outlive Girt.
         public static bool TrySetText(string text)
         {
             const int maxAttempts = 10;
+
+            var isSet = false;
+            for (int attempt = 1; attempt <= maxAttempts && !isSet; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, text), copy: false);
+                    isSet = true;
+                }
+                catch (COMException)
+                {
+                    // Catch every attempt, including the last - an uncaught one ends up in
+                    // WPF's global handler as a crash dialog
+                    if (attempt < maxAttempts) Thread.Sleep(50);
+                }
+            }
+
+            if (!isSet) return false;
+
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
                 try
                 {
-                    Clipboard.SetText(text);
-                    return true;
+                    Clipboard.Flush();
+                    break;
                 }
                 catch (COMException)
                 {
-                    // Catch every attempt, including the last - an uncaught final attempt
-                    // escapes straight to WPF's global unhandled-exception handler as a crash
-                    // dialog instead of falling through to the graceful `return false` below.
-                    if (attempt < maxAttempts)
-                    {
-                        Thread.Sleep(50);
-                    }
+                    if (attempt < maxAttempts) Thread.Sleep(50);
                 }
             }
 
-            return false;
+            return true;
         }
     }
 }
