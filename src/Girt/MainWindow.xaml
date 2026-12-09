@@ -3434,7 +3434,7 @@
                                       ToolTip="The small chevron next to a folder always toggles on one click regardless of this setting - this only controls clicking the folder row itself." />
 
                             <TextBlock Text="CHANGED FILES" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,16,0,6" />
-                            <TextBlock Text="Don't reload Changed Files when something changes in these folders (comma separated). A folder is only skipped if the repo's .gitignore ignores it."
+                            <TextBlock Text="Folders to skip when watching for changes (comma separated). A folder is only skipped in repos where git ignores it, so tracked files never get missed."
                                        FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
                             <TextBox Text="{Binding Settings.WatcherSkipFoldersText, UpdateSourceTrigger=PropertyChanged}"
                                      Padding="6,4" Margin="0,0,0,6" TextWrapping="Wrap"
