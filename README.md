@@ -42,6 +42,7 @@
 - **Undo / Soft & Hard Reset**: Safely undo or reset HEAD (`HEAD~1` soft or hard) with commit preview.
 - **Multi-Select Stage / Discard**: Select several files (Ctrl/Shift-click) and stage or discard them all at once. Discard asks once for the whole selection and runs as a single git command.
 - **Keeps Your Place**: Changed Files updates itself when files change on disk, without moving you. The file you're reading stays selected and the diff keeps its scroll position. You only go back to the first file if yours is gone.
+- **Copy File Names**: Right-click files in Unstaged, Staged or a commit's Changed Files to copy their names (one per line for a multi-select).
 - **Skip Folders**: Edits inside busy tool folders (`bin`, `obj`, `node_modules`, `.codeidx`, `.scratch`, `.claude` and more) don't trigger a reload. Edit the list in Settings, under Changed Files. A folder is only skipped in repos where git ignores it, so tracked files never get missed.
 
 ### 🔀 Merge Conflict Editor
@@ -55,6 +56,7 @@
 ### 🎨 Dark / Light Mode
 - Modern dark and light themes with persistent settings.
 - Integrated unified diff viewer with syntax highlighting for additions, deletions, and hunk headers.
+- **Find in Diff**: Ctrl+F (or right-click > Find in Diff...) searches the open diff. Every match is highlighted, with a "3 of 12" count. Enter / F3 for the next match, Shift+Enter / Shift+F3 for the previous one, Esc to close. Matches inside collapsed sections count too and open up when you land on them.
 
 ---
 

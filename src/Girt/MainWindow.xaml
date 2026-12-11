@@ -1552,6 +1552,8 @@
                                  ItemContainerStyle="{StaticResource BranchListBoxItemStyle}">
                             <ListBox.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="Copy File Name" Click="OnCopyCommitFileNameClicked" />
+                                    <Separator />
                                     <MenuItem Header="Add to .gitignore"
                                               Command="{Binding CommitDetail.AddToGitIgnoreCommand}"
                                               CommandParameter="{Binding CommitDetail.SelectedFile}" />
@@ -1768,6 +1770,8 @@
                                                       Command="{Binding WorkingChanges.DiscardChangesCommand}"
                                                       CommandParameter="{Binding WorkingChanges.SelectedFile}" />
                                             <Separator />
+                                            <MenuItem Header="Copy File Name(s)" Click="OnCopyWorkingFileNamesClicked" />
+                                            <Separator />
                                             <MenuItem Header="Add to .gitignore"
                                                       Command="{Binding WorkingChanges.AddToGitIgnoreCommand}"
                                                       CommandParameter="{Binding WorkingChanges.SelectedFile}" />
@@ -1924,6 +1928,8 @@
                                             <MenuItem Header="Unstage File"
                                                       Command="{Binding WorkingChanges.UnstageFileCommand}"
                                                       CommandParameter="{Binding WorkingChanges.SelectedFile}" />
+                                            <Separator />
+                                            <MenuItem Header="Copy File Name(s)" Click="OnCopyWorkingFileNamesClicked" />
                                             <Separator />
                                             <MenuItem Header="Add to .gitignore"
                                                       Command="{Binding WorkingChanges.AddToGitIgnoreCommand}"

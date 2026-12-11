@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
 using System.Collections.Generic;
@@ -140,6 +141,44 @@ index 1234567..89abcdef 100644
             expected.Add("inserted");
             expected.AddRange(contextLines.Skip(15).Select(l => l.Substring(1)));
             Assert.Equal(string.Join("\n", expected), content);
+        }
+    
+        [Fact]
+        public void FindSearchMatches_IsCaseInsensitiveAndSkipsDiffMarkerAndHeaders()
+        {
+            var lines = new List<DiffLine>
+            {
+                new() { Type = DiffLineType.Header, Text = "@@ -1,3 +1,3 @@ Widget" },
+                new() { Type = DiffLineType.Context, Text = " var widget = 1;" },
+                new() { Type = DiffLineType.Deleted, Text = "-Widget old" },
+                new() { Type = DiffLineType.Added, Text = "+nothing here" },
+            };
+
+            var matches = DiffParser.FindSearchMatches(lines, "WIDGET");
+
+            Assert.Equal(new[] { lines[1], lines[2] }, matches);
+            Assert.Empty(DiffParser.FindSearchMatches(lines, "+"));
+            Assert.Empty(DiffParser.FindSearchMatches(lines, ""));
+        }
+
+        [Fact]
+        public void FindSearchMatches_FindsLinesInsideCollapsedSectionsInFileOrder()
+        {
+            var hidden = new DiffLine { Type = DiffLineType.Context, Text = " needle hidden", CollapseGroupId = 1 };
+            var placeholder = new DiffLine { Type = DiffLineType.CollapsedContext, HiddenLines = new List<DiffLine> { hidden }, CollapseGroupId = 1 };
+            var before = new DiffLine { Type = DiffLineType.Added, Text = "+needle before" };
+            var after = new DiffLine { Type = DiffLineType.Deleted, Text = "-needle after" };
+            var lines = new ObservableCollection<DiffLine> { before, placeholder, after };
+
+            var matches = DiffParser.FindSearchMatches(lines, "needle");
+
+            Assert.Equal(new[] { before, hidden, after }, matches);
+            Assert.Same(placeholder, DiffParser.FindCollapsedPlaceholderFor(lines, hidden));
+            Assert.Null(DiffParser.FindCollapsedPlaceholderFor(lines, before));
+
+            DiffParser.ToggleCollapsedSection(lines, placeholder);
+            Assert.Null(DiffParser.FindCollapsedPlaceholderFor(lines, hidden));
+            Assert.Contains(hidden, lines);
         }
     }
 }

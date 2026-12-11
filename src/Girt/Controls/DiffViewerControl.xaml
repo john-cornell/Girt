@@ -6,7 +6,11 @@
              xmlns:converters="clr-namespace:Girt.Converters"
              xmlns:models="clr-namespace:Girt.Models"
              mc:Ignorable="d" 
-             d:DesignHeight="300" d:DesignWidth="600">
+             d:DesignHeight="300" d:DesignWidth="600"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}"
+             PreviewMouseDown="OnPreviewMouseDown"
+             PreviewKeyDown="OnPreviewKeyDown">
     <UserControl.Resources>
         <converters:DiffTypeToBackgroundConverter x:Key="DiffBgConverter" />
         <converters:DiffTypeToForegroundConverter x:Key="DiffFgConverter" />
@@ -16,8 +20,67 @@
     </UserControl.Resources>
 
     <Grid Background="{DynamicResource CardBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Find in diff (Ctrl+F). Hidden until asked for. Enter / F3 next, Shift+Enter /
+             Shift+F3 back, Esc closes. Matches inside collapsed sections count too and get
+             expanded when you land on them. -->
+        <Border x:Name="SearchBar"
+                Grid.Row="0"
+                Visibility="Collapsed"
+                Padding="6,4"
+                BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource BorderBrush}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="360" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="SearchBox"
+                         Grid.Column="0"
+                         Style="{DynamicResource ModernTextBoxStyle}"
+                         ToolTip="Find in diff (Enter for next, Shift+Enter for previous, Esc to close)"
+                         TextChanged="OnSearchTextChanged"
+                         PreviewKeyDown="OnSearchBoxPreviewKeyDown" />
+                <TextBlock x:Name="SearchCountText"
+                           Grid.Column="1"
+                           Margin="8,0"
+                           MinWidth="70"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+                <Button Grid.Column="2"
+                        Content="&#x25B2;"
+                        Style="{DynamicResource ToolButtonStyle}"
+                        Padding="6,1"
+                        ToolTip="Previous match (Shift+F3)"
+                        Click="OnSearchPreviousClicked" />
+                <Button Grid.Column="3"
+                        Content="&#x25BC;"
+                        Style="{DynamicResource ToolButtonStyle}"
+                        Padding="6,1"
+                        Margin="2,0,0,0"
+                        ToolTip="Next match (F3)"
+                        Click="OnSearchNextClicked" />
+                <Button Grid.Column="5"
+                        Content="&#x2715;"
+                        Style="{DynamicResource ToolButtonStyle}"
+                        Padding="6,1"
+                        ToolTip="Close (Esc)"
+                        Click="OnSearchCloseClicked" />
+            </Grid>
+        </Border>
+
         <!-- Empty state when no diff is selected -->
-        <TextBlock Text="Select a file to view changes"
+        <TextBlock Grid.Row="1"
+                   Text="Select a file to view changes"
                    Foreground="{DynamicResource TextMutedBrush}"
                    FontSize="13"
                    HorizontalAlignment="Center"
@@ -30,6 +93,7 @@
              off: every line got its own row, so a large diff (tens of thousands of lines, since
              the whole file is fetched as context) froze the UI thread and ate gigabytes. -->
         <ItemsControl x:Name="DiffLinesItemsControl"
+                      Grid.Row="1"
                       ItemsSource="{Binding DiffLines}"
                       VirtualizingPanel.IsVirtualizing="True"
                       VirtualizingPanel.VirtualizationMode="Recycling"
@@ -62,6 +126,9 @@
                                   Visibility="{Binding CanToggleCollapse, Converter={StaticResource BoolToVisConverter}}" />
                         <MenuItem Header="Show Whole File"
                                   Click="OnExpandAllDiffSectionsClicked" />
+                        <MenuItem Header="Find in Diff..."
+                                  InputGestureText="Ctrl+F"
+                                  Click="OnFindInDiffClicked" />
                         <Separator />
                         <MenuItem Header="Copy Line(s)" Click="OnCopyLinesClicked" />
                         <Separator Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisConverter}}" />
@@ -94,6 +161,28 @@
                                     <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
+
+                                <!-- Find-in-diff highlight, stronger on the match you're on -->
+                                <Rectangle Grid.Column="0"
+                                           Grid.ColumnSpan="3"
+                                           Fill="#F59E0B"
+                                           IsHitTestVisible="False">
+                                    <Rectangle.Style>
+                                        <Style TargetType="Rectangle">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSearchMatch}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Setter Property="Opacity" Value="0.2" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsCurrentSearchMatch}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Setter Property="Opacity" Value="0.5" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Rectangle.Style>
+                                </Rectangle>
 
                                 <!-- Old Line Number -->
                                 <TextBlock Grid.Column="0"

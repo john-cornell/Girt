@@ -211,6 +211,52 @@ namespace Girt.Services
             }
         }
 
+        /// <summary>Every code line (Added/Deleted/Context) whose text contains the query, case
+        /// insensitive, in file order. Looks inside collapsed sections too, so a match the
+        /// viewer is hiding still counts and can be expanded to. The leading +/-/space diff
+        /// marker isn't searched, so "+" doesn't match every added line.</summary>
+        public static List<DiffLine> FindSearchMatches(IEnumerable<DiffLine> diffLines, string query)
+        {
+            var matches = new List<DiffLine>();
+            if (string.IsNullOrEmpty(query)) return matches;
+
+            void Check(DiffLine line)
+            {
+                if (line.Type == DiffLineType.CollapsedContext)
+                {
+                    if (line.HiddenLines != null)
+                    {
+                        foreach (var hidden in line.HiddenLines) Check(hidden);
+                    }
+                    return;
+                }
+
+                if (line.Type is DiffLineType.Added or DiffLineType.Deleted or DiffLineType.Context
+                    && line.Text.Length > 1
+                    && line.Text.IndexOf(query, 1, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    matches.Add(line);
+                }
+            }
+
+            foreach (var line in diffLines) Check(line);
+            return matches;
+        }
+
+        /// <summary>The collapsed placeholder currently hiding the given line, or null if the
+        /// line is already showing.</summary>
+        public static DiffLine? FindCollapsedPlaceholderFor(IEnumerable<DiffLine> diffLines, DiffLine line)
+        {
+            foreach (var candidate in diffLines)
+            {
+                if (candidate.Type == DiffLineType.CollapsedContext && candidate.HiddenLines?.Contains(line) == true)
+                {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+
         public static void ExpandAllCollapsedSections(ObservableCollection<DiffLine> diffLines)
         {
             for (var i = diffLines.Count - 1; i >= 0; i--)

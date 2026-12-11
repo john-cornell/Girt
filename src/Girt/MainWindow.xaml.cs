@@ -431,6 +431,42 @@ namespace Girt
             }
         }
 
+        // Just the name, no folder, one per line for a multi-select. Same clipboard retry and
+        // "in use by another app" warning as the diff's Copy Line(s).
+        private void OnCopyWorkingFileNamesClicked(object sender, RoutedEventArgs e)
+        {
+            if (ResolveSelectedWorkingFiles(sender) is { } files)
+            {
+                CopyFileNames(files.Select(f => f.Path).ToList());
+            }
+        }
+
+        // The commit's Changed Files list is single-select, so this is always one name
+        private void OnCopyCommitFileNameClicked(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel.CommitDetail.SelectedFile is { } file)
+            {
+                CopyFileNames(new List<string> { file.Path });
+            }
+        }
+
+        private void CopyFileNames(List<string> paths)
+        {
+            var text = string.Join(Environment.NewLine, paths.Select(Path.GetFileName));
+            if (ClipboardHelper.TrySetText(text))
+            {
+                _viewModel.StatusMessage = paths.Count == 1
+                    ? $"Copied file name '{text}' to clipboard."
+                    : $"Copied {paths.Count} file names to clipboard.";
+            }
+            else
+            {
+                MessageBox.Show(
+                    "Could not copy to clipboard - it's in use by another app. Try again.",
+                    "Copy File Name(s)", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         private static List<GitWorkingFile>? ResolveSelectedWorkingFiles(object sender)
         {
             if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: ListBox listBox } }) return null;

@@ -1,9 +1,13 @@
+using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Girt.Models;
 using Girt.Services;
 using Girt.ViewModels;
@@ -26,10 +30,219 @@ namespace Girt.Controls
         // within one gesture.
         private DiffLine? _lastAnchorLine;
 
+        // Find-in-diff state. _searchMatches is in file order and includes lines still hidden in
+        // collapsed sections, so the count is the real one, not just what's expanded.
+        private List<DiffLine> _searchMatches = new();
+        private int _currentMatchIndex = -1;
+        private ObservableCollection<DiffLine>? _observedDiffLines;
+        private bool _isSearchRefreshQueued;
+
         public DiffViewerControl()
         {
             InitializeComponent();
+            DataContextChanged += OnDataContextChanged;
         }
+
+        private bool IsSearchOpen => SearchBar.Visibility == Visibility.Visible;
+
+        private DiffLine? CurrentMatch =>
+            _currentMatchIndex >= 0 && _currentMatchIndex < _searchMatches.Count ? _searchMatches[_currentMatchIndex] : null;
+
+        // ================= FIND IN DIFF =================
+
+        // Watch the diff so the matches follow a new file being picked, a refresh, or a section
+        // being expanded/collapsed
+        private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (_observedDiffLines != null) _observedDiffLines.CollectionChanged -= OnDiffLinesChanged;
+            _observedDiffLines = (DataContext as IDiffLineHost)?.DiffLines;
+            if (_observedDiffLines != null) _observedDiffLines.CollectionChanged += OnDiffLinesChanged;
+            QueueSearchRefresh();
+        }
+
+        // A diff loads one Add at a time, so this fires thousands of times in a row. Only queue
+        // one re-search, run once the loading has finished.
+        private void OnDiffLinesChanged(object? sender, NotifyCollectionChangedEventArgs e) => QueueSearchRefresh();
+
+        private void QueueSearchRefresh()
+        {
+            if (!IsSearchOpen || _isSearchRefreshQueued) return;
+            _isSearchRefreshQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                _isSearchRefreshQueued = false;
+                RunSearch(jumpToFirst: false);
+            }));
+        }
+
+        private void OpenSearch()
+        {
+            SearchBar.Visibility = Visibility.Visible;
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            RunSearch(jumpToFirst: true);
+        }
+
+        private void CloseSearch()
+        {
+            SearchBar.Visibility = Visibility.Collapsed;
+            RunSearch(jumpToFirst: false);
+            Focus();
+        }
+
+        // Re-runs the search and re-marks the matching lines. Typing jumps to the first match
+        // like a browser's find. A background refresh (new file, section expanded) stays on the
+        // same line if it's still a match and never scrolls on its own.
+        private void RunSearch(bool jumpToFirst)
+        {
+            var previous = CurrentMatch;
+
+            foreach (var line in _searchMatches)
+            {
+                line.IsSearchMatch = false;
+                line.IsCurrentSearchMatch = false;
+            }
+
+            _searchMatches = IsSearchOpen && DataContext is IDiffLineHost host
+                ? DiffParser.FindSearchMatches(host.DiffLines, SearchBox.Text)
+                : new List<DiffLine>();
+
+            foreach (var line in _searchMatches) line.IsSearchMatch = true;
+
+            _currentMatchIndex = -1;
+            if (jumpToFirst)
+            {
+                if (_searchMatches.Count > 0) GoToMatch(0);
+            }
+            else if (previous != null)
+            {
+                _currentMatchIndex = _searchMatches.IndexOf(previous);
+                if (CurrentMatch is { } current) current.IsCurrentSearchMatch = true;
+            }
+
+            UpdateSearchCount();
+        }
+
+        private void StepMatch(int direction)
+        {
+            if (!IsSearchOpen)
+            {
+                OpenSearch();
+                return;
+            }
+            if (_searchMatches.Count == 0) return;
+
+            var next = _currentMatchIndex < 0
+                ? (direction > 0 ? 0 : _searchMatches.Count - 1)
+                : (_currentMatchIndex + direction + _searchMatches.Count) % _searchMatches.Count;
+            GoToMatch(next);
+            UpdateSearchCount();
+        }
+
+        private void GoToMatch(int index)
+        {
+            if (CurrentMatch is { } old) old.IsCurrentSearchMatch = false;
+            _currentMatchIndex = index;
+            if (CurrentMatch is not { } line || DataContext is not IDiffLineHost host) return;
+
+            line.IsCurrentSearchMatch = true;
+
+            // The match may be inside a collapsed section, open that section first
+            if (DiffParser.FindCollapsedPlaceholderFor(host.DiffLines, line) is { } placeholder)
+            {
+                host.ToggleDiffSection(placeholder);
+            }
+
+            ScrollLineToMiddle(host.DiffLines.IndexOf(line));
+        }
+
+        // ItemsControl has no ScrollIntoView, so get the virtualizing panel to build the row,
+        // then nudge the scroll so the row sits mid-view rather than hugging the edge
+        private void ScrollLineToMiddle(int index)
+        {
+            if (index < 0) return;
+
+            DiffLinesItemsControl.UpdateLayout();
+            var panel = FindVisualChild<VirtualizingStackPanel>(DiffLinesItemsControl);
+            var scrollViewer = FindVisualChild<ScrollViewer>(DiffLinesItemsControl);
+            if (panel == null || scrollViewer == null) return;
+
+            panel.BringIndexIntoViewPublic(index);
+            DiffLinesItemsControl.UpdateLayout();
+
+            if (DiffLinesItemsControl.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement row)
+            {
+                var top = row.TransformToAncestor(scrollViewer).Transform(new Point(0, 0)).Y;
+                var offset = scrollViewer.VerticalOffset + top - (scrollViewer.ViewportHeight - row.ActualHeight) / 2;
+                scrollViewer.ScrollToVerticalOffset(Math.Max(0, offset));
+            }
+        }
+
+        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T match) return match;
+                if (FindVisualChild<T>(child) is { } nested) return nested;
+            }
+            return null;
+        }
+
+        private void UpdateSearchCount()
+        {
+            SearchCountText.Text = string.IsNullOrEmpty(SearchBox.Text)
+                ? string.Empty
+                : _searchMatches.Count == 0
+                    ? "No matches"
+                    : _currentMatchIndex < 0
+                        ? $"{_searchMatches.Count} matches"
+                        : $"{_currentMatchIndex + 1} of {_searchMatches.Count}";
+        }
+
+        private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (IsSearchOpen) RunSearch(jumpToFirst: true);
+        }
+
+        private void OnSearchBoxPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                StepMatch(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+                e.Handled = true;
+            }
+        }
+
+        // Clicking in the diff gives this control keyboard focus, so Ctrl+F / F3 reach it
+        private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!SearchBar.IsMouseOver && !IsKeyboardFocusWithin) Focus();
+        }
+
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                OpenSearch();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F3)
+            {
+                StepMatch(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && IsSearchOpen)
+            {
+                CloseSearch();
+                e.Handled = true;
+            }
+        }
+
+        private void OnFindInDiffClicked(object sender, RoutedEventArgs e) => OpenSearch();
+        private void OnSearchNextClicked(object sender, RoutedEventArgs e) => StepMatch(1);
+        private void OnSearchPreviousClicked(object sender, RoutedEventArgs e) => StepMatch(-1);
+        private void OnSearchCloseClicked(object sender, RoutedEventArgs e) => CloseSearch();
 
         // Driven by code-behind rather than a Command bound through the context menu's
         // RelativeSource, which proved unreliable for reaching a UserControl ancestor's

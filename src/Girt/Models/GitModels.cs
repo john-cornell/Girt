@@ -265,6 +265,15 @@ namespace Girt.Models
         /// from DiffViewerControl's code-behind.</summary>
         [ObservableProperty]
         private bool _isSelected;
+
+        /// <summary>Contains the diff viewer's current search text. Set from
+        /// DiffViewerControl's code-behind.</summary>
+        [ObservableProperty]
+        private bool _isSearchMatch;
+
+        /// <summary>The match the diff viewer's search is currently sitting on.</summary>
+        [ObservableProperty]
+        private bool _isCurrentSearchMatch;
     }
 
     public enum FileStatusType
